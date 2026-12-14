@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#170d12"><title>За лаштунками — The Grand Stage</title>
+<style>
+:root{color-scheme:dark;--gold:#e2bd79;--wine:#702c43}*{box-sizing:border-box}body{margin:0;background:#100a0e;color:#f4e9dc;font:14px system-ui, sans-serif;overflow:hidden}
+#game{display:block;width:100vw;height:100vh;background:#171116;image-rendering:pixelated}
+.hud{position:fixed;z-index:2;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:12px}.panel{background:#170d12eF;border:1px solid #d7b47766;padding:11px 15px;box-shadow:0 5px 24px #0008}.brand{color:var(--gold);font-family:Georgia,serif;letter-spacing:2px;font-size:15px}.hint{color:#d7c8c0;font-size:12px;margin-top:5px}.stats{text-align:right;line-height:1.7}.stats b{color:var(--gold)}.bottom{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);text-align:center;background:#170d12eF;border:1px solid #d7b47766;padding:9px 16px;max-width:calc(100vw - 24px);white-space:nowrap}.bottom span{color:var(--gold)}a{color:var(--gold);text-decoration:none}.back{pointer-events:auto}.toast{position:fixed;top:85px;left:50%;transform:translateX(-50%);background:#28151e;border:1px solid #d7b477;padding:10px 16px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.show{opacity:1}
+@media(max-width:600px){.hud{top:8px;left:8px;right:8px}.panel{padding:8px 10px}.brand{font-size:12px}.hint{font-size:10px}.bottom{font-size:11px;bottom:8px}}
+</style></head>
+<body>
+<canvas id="game" aria-label="Ігрова зала театру з видом зверху"></canvas>
+<div class="hud"><div class="panel"><div class="brand">THE GRAND STAGE</div><div class="hint"><a class="back" href="index.html">← На головну</a> · Дослідження театру</div></div><div class="panel stats">Знайдено квитків: <b id="score">0 / 5</b><br>Рух: <b>WASD</b> / <b>← ↑ ↓ →</b></div></div>
+<div class="toast" id="toast">Ти знайшов квиток!</div><div class="bottom">Збери 5 загублених квитків · Рухайся <span>WASD</span> · Камера слідує за персонажем</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=0,H=0,dpr=1;function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const world={w:1900,h:1450},player={x:950,y:1190,r:13,speed:245};
+const keys={};addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=true});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const seats=[],obstacles=[],tickets=[]; 
+// stage and auditorium furniture are world objects: camera movement reveals a larger space.
+function rect(x,y,w,h,type){obstacles.push({x,y,w,h,type})}
+rect(330,90,1240,180,'stage');rect(350,275,1200,24,'rail');
+for(let row=0;row<7;row++){let y=390+row*125;for(let col=0;col<12;col++){let x=390+col*95;seats.push({x,y,w:58,h:66,shade:(row+col)%3})}}
+for(let y=340;y<1320;y+=1){/* world remains open between seating blocks */}
+rect(250,330,65,980,'wall');rect(1585,330,65,980,'wall');
+rect(315,760,75,100,'pillar');rect(1510,760,75,100,'pillar');
+for(const [x,y] of [[470,600],[1410,490],[760,990],[1190,1110],[950,350]])tickets.push({x,y,taken:false});
+const camera={x:0,y:0};let last=performance.now(),score=0;
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function drawSeat(s){rounded(s.x+4,s.y+5,s.w,s.h,8,'#080609');rounded(s.x,s.y,s.w,s.h,8,['#782d47','#8b354f','#65243c'][s.shade]);rounded(s.x+5,s.y+5,s.w-10,20,5,'#b24b65');ctx.fillStyle='#d58a83';ctx.fillRect(s.x+9,s.y+32,s.w-18,3)}
+function frame(now){const dt=Math.min((now-last)/1000,.035);last=now;
+let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);let len=Math.hypot(dx,dy)||1;
+player.x=Math.max(285,Math.min(world.w-285,player.x+dx/len*player.speed*dt));player.y=Math.max(300,Math.min(world.h-90,player.y+dy/len*player.speed*dt));
+for(const t of tickets){if(!t.taken&&Math.hypot(player.x-t.x,player.y-t.y)<32){t.taken=true;score++;document.getElementById('score').textContent=score+' / 5';let el=document.getElementById('toast');el.textContent=score===5?'Усі квитки знайдено! Чудова робота!':'Ти знайшов загублений квиток!';el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1200)}}
+camera.x=Math.max(0,Math.min(world.w-W,player.x-W/2));camera.y=Math.max(0,Math.min(world.h-H,player.y-H/2));
+ctx.clearRect(0,0,W,H);ctx.save();ctx.translate(-camera.x,-camera.y);
+// floor
+ctx.fillStyle='#292128';ctx.fillRect(0,0,world.w,world.h);
+ctx.strokeStyle='#3d3038';ctx.lineWidth=2;for(let x=0;x<world.w;x+=64){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,world.h);ctx.stroke()}for(let y=0;y<world.h;y+=64){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(world.w,y);ctx.stroke()}
+// side aisles and carpet
+ctx.fillStyle='#4a202f';ctx.fillRect(290,300,95,1050);ctx.fillRect(1515,300,95,1050);ctx.fillRect(840,280,220,1080);
+ctx.fillStyle='#b17b52';ctx.fillRect(296,300,5,1050);ctx.fillRect(1604,300,5,1050);
+for(const o of obstacles){if(o.type==='stage'){rounded(o.x,o.y,o.w,o.h,18,'#5d293b');ctx.fillStyle='#d4a968';ctx.fillRect(o.x+25,o.y+o.h-14,o.w-50,5);ctx.fillStyle='#311620';ctx.fillRect(o.x+45,o.y+25,o.w-90,100);ctx.fillStyle='#f4d39b';ctx.font='bold 32px Georgia';ctx.textAlign='center';ctx.fillText('THE GRAND STAGE',world.w/2,o.y+88);ctx.textAlign='left';ctx.fillStyle='#a94e65';for(let i=0;i<12;i++)ctx.fillRect(o.x+20+i*100,o.y+5,3,18)}else if(o.type==='rail'){ctx.fillStyle='#d2a15e';ctx.fillRect(o.x,o.y,o.w,o.h)}else{rounded(o.x,o.y,o.w,o.h,8,'#151116')}}
+for(const s of seats)drawSeat(s);
+for(const t of tickets){if(!t.taken){ctx.save();ctx.translate(t.x,t.y);ctx.rotate(Math.sin(now/280)*.12);rounded(-10,-13,20,26,3,'#f0cf83');ctx.fillStyle='#6b3441';ctx.fillRect(-5,-7,10,2);ctx.fillRect(-5,0,10,2);ctx.restore()}}
+ // player shadow and simple pixel character
+ctx.fillStyle='#09070a';ctx.beginPath();ctx.ellipse(player.x,player.y+10,15,8,0,0,Math.PI*2);ctx.fill();
+rounded(player.x-9,player.y-11,18,24,4,'#e0b77a');rounded(player.x-8,player.y-18,16,13,4,'#d7a36c');ctx.fillStyle='#25131b';ctx.fillRect(player.x-5,player.y-13,3,3);ctx.fillRect(player.x+2,player.y-13,3,3);ctx.fillStyle='#633047';ctx.fillRect(player.x-10,player.y+5,20,8);
+ctx.restore();
+// subtle vignette
+const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.2,W/2,H/2,Math.max(W,H)*.72);g.addColorStop(0,'transparent');g.addColorStop(1,'#08050999');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+})();
+</script></body></html>
